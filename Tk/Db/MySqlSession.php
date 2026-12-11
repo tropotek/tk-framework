@@ -4,6 +4,7 @@ namespace Tk\Db;
 
 use Tk\Date;
 use Tk\Db;
+use Tk\Log;
 
 class MySqlSession implements \SessionHandlerInterface
 {
@@ -93,12 +94,27 @@ class MySqlSession implements \SessionHandlerInterface
         $table = self::$DB_TABLE;
         $time = new \DateTimeImmutable();
         $expiry = $time->modify("+" . self::$DATA_TTL_MINS . " minutes")->format(Date::FORMAT_ISO_DATETIME);
-        return (false !== Db::execute("
-            INSERT INTO $table (session_id, data, expiry)
-            VALUES (:id, :data, :expiry)
-            ON DUPLICATE KEY UPDATE expiry = :expiry, data = :data",
-            compact('id', 'data', 'expiry')
-        ));
+
+        // Capture before execute() overwrites it: the query that left results open is the likely culprit
+        $prevQuery = Db::getLastQuery();
+        try {
+            return (false !== Db::execute("
+                INSERT INTO $table (session_id, data, expiry)
+                VALUES (:id, :data, :expiry)
+                ON DUPLICATE KEY UPDATE expiry = :expiry, data = :data",
+                compact('id', 'data', 'expiry')
+            ));
+        } catch (\Throwable $e) {
+            // TODO: diagnostic for intermittent MySQL error 2014 on session write, remove once the cause is found
+            Log::error(sprintf("Session write failed: %s %s | status=%d | sapi=%s | previous query:\n%s",
+                $_SERVER['REQUEST_METHOD'] ?? '-',
+                $_SERVER['REQUEST_URI'] ?? '-',
+                connection_status(),
+                PHP_SAPI,
+                trim($prevQuery)
+            ));
+            throw $e;
+        }
     }
 
     /**
