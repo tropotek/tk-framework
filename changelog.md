@@ -1,5 +1,10 @@
 #CHANGELOG#
 
+Ver 8.1.10 [2026-12-11]:
+-------------------------------
+  - Require PHPMailer ^7.4 (6.x blocked by security advisories)
+
+
 Ver 8.1.8 [2026-12-11]:
 -------------------------------
 
